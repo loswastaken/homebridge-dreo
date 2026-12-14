@@ -160,12 +160,14 @@ export class HumidifierAccessory extends BaseAccessory {
     .onSet(this.whenOnline(this.setTargetHumidifierMode));
 
     // Set RelativeHumidityHumidifierThreshold
-    // HomeKit range matches device capabilities (30-90%) for clearer user interface
+    // Declare the full 0-100% range so Apple Home shows the target as-is. With 30-90 it scales the
+    // value into that range, so a 40% target shows as "Set to 17%". Writes are still clamped to the
+    // device's 30-90% range by clampHumidityForDevice().
     const humidityCharacteristic = this.humidifierService.getCharacteristic(this.platform.Characteristic.RelativeHumidityHumidifierThreshold);
     humidityCharacteristic
     .setProps({
-      minValue: 30,
-      maxValue: 90,
+      minValue: 0,
+      maxValue: 100,
       minStep: 1,
     })
     .onGet(this.whenOnline(this.getTargetHumidity))
@@ -364,6 +366,10 @@ export class HumidifierAccessory extends BaseAccessory {
   setTargetHumidity(value: unknown): void {
     // Clamp value to device capabilities (30-90%) when setting
     const targetValue = this.clampHumidityForDevice(Number(value));
+    // Show HomeKit the value the device will actually get (writes outside 30-90 are clamped)
+    setTimeout(() => {
+      this.humidifierService.updateCharacteristic(this.platform.Characteristic.RelativeHumidityHumidifierThreshold, targetValue);
+    }, 100);
     if (this.dreoMode === 0) { // manual
       this.platform.log.warn('ERROR: Triggered SET TargetHumidity (Manual): %s', targetValue);
     } else if (this.dreoMode === 1) { // auto
